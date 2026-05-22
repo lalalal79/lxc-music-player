@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LxcMusicPlayer" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#3D8ED9</item>
+        <item name="colorPrimaryVariant">#6DB3E8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#6DB3E8</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:colorBackground">#0D1B2A</item>
+        <item name="colorSurface">#162B40</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:statusBarColor">#0D1B2A</item>
+        <item name="android:navigationBarColor">#0D1B2A</item>
+    </style>
+</resources>
