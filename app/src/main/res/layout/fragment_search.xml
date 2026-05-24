@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1B2A">
+    android:background="@color/bg_deep">
 
     <!-- 搜索结果列表（有结果时占据全屏） -->
     <androidx.recyclerview.widget.RecyclerView

@@ -36,8 +36,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="歌名"
-            android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
@@ -48,7 +48,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="歌手"
-            android:textColor="#88AABB"
+            android:textColor="@color/text_hint"
             android:textSize="10sp" />
 
     </LinearLayout>
@@ -63,7 +63,7 @@
         android:focusable="true"
         android:scaleType="center"
         android:src="@drawable/ic_download"
-        android:tint="#8899AA"
+        android:tint="@color/text_hint"
         android:visibility="visible" />
 
 </LinearLayout>

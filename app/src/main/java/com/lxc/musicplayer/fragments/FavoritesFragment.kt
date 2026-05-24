@@ -14,22 +14,20 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.bumptech.glide.request.RequestOptions
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.lxc.musicplayer.PlayerFragment
 import com.lxc.musicplayer.R
 import com.lxc.musicplayer.models.Song
+import org.json.JSONArray
 
 class FavoritesFragment : Fragment() {
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: FavoritesAdapter
     private val favorites = mutableListOf<Song>()
-    private val gson = Gson()
 
     companion object {
-        private const val PREFS_NAME = "lxc_music_favorites"
-        private const val KEY_FAVORITES = "favorites_list"
+        const val PREFS_NAME = "lxc_music_favorites"
+        const val KEY_FAVORITES = "favorites_list"
     }
 
     override fun onCreateView(
@@ -60,20 +58,20 @@ class FavoritesFragment : Fragment() {
 
     private fun loadFavorites() {
         val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = prefs.getString(KEY_FAVORITES, "[]") ?: "[]"
+        val raw = prefs.getString(KEY_FAVORITES, "[]") ?: "[]"
         try {
-            val type = object : TypeToken<List<Map<String, Any?>>>() {}.type
-            val list: List<Map<String, Any?>> = gson.fromJson(json, type)
+            val arr = JSONArray(raw)
             favorites.clear()
-            list.forEach { map ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
                 favorites.add(Song(
-                    id = map["id"]?.toString() ?: "",
-                    name = map["name"]?.toString() ?: "",
-                    artist = map["artist"]?.toString() ?: "",
-                    album = map["album"]?.toString() ?: "",
-                    coverUrl = map["coverUrl"]?.toString() ?: "",
-                    duration = (map["duration"] as? Number)?.toInt() ?: 0,
-                    source = map["source"]?.toString() ?: "netease"
+                    id = obj.optString("id", ""),
+                    name = obj.optString("name", ""),
+                    artist = obj.optString("artist", ""),
+                    album = obj.optString("album", ""),
+                    coverUrl = obj.optString("coverUrl", ""),
+                    duration = obj.optInt("duration", 0),
+                    source = obj.optString("source", "netease")
                 ))
             }
             adapter.notifyDataSetChanged()
@@ -82,9 +80,15 @@ class FavoritesFragment : Fragment() {
 
     private fun saveFavorites() {
         val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val list = favorites.map { it.toJson() }
-        val json = gson.toJson(list)
-        prefs.edit().putString(KEY_FAVORITES, json).apply()
+        val arr = JSONArray()
+        favorites.forEach { song ->
+            arr.put(org.json.JSONObject().apply {
+                put("id", song.id); put("name", song.name); put("artist", song.artist)
+                put("album", song.album); put("coverUrl", song.coverUrl)
+                put("duration", song.duration); put("source", song.source)
+            })
+        }
+        prefs.edit().putString(KEY_FAVORITES, arr.toString()).apply()
     }
 
     private fun removeFavorite(song: Song) {

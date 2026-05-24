@@ -13,8 +13,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-        // 只保留中文
-        resConfigs("zh", "zh-rCN")
+        resourceConfigurations.addAll(listOf("zh", "zh-rCN"))
     }
 
     signingConfigs {
@@ -30,7 +29,6 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            isZipAlignEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

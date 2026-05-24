@@ -1,8 +1,10 @@
 package com.lxc.musicplayer
 
+import android.animation.ObjectAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -17,6 +19,8 @@ import com.lxc.musicplayer.adapters.MainPagerAdapter
 import com.lxc.musicplayer.fragments.*
 import com.lxc.musicplayer.services.DirectApiService
 import com.lxc.musicplayer.services.MusicPlayerService
+import com.lxc.musicplayer.widgets.DepthPageTransformer
+import com.lxc.musicplayer.widgets.PlayPauseView
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.*
 
@@ -28,11 +32,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivMiniCover: ImageView
     private lateinit var tvMiniName: TextView
     private lateinit var tvMiniArtist: TextView
-    private lateinit var btnMiniPlay: ImageButton
+    private lateinit var btnMiniPlay: PlayPauseView
     private lateinit var btnMiniPrev: ImageButton
     private lateinit var btnMiniNext: ImageButton
-    private lateinit var btnMiniMode: ImageButton
-    private lateinit var btnMiniFavorite: ImageButton
+    private lateinit var miniProgressBar: View
+
+    // 迷你封面旋转动画
+    private var miniCoverAnim: ObjectAnimator? = null
+    private var miniCoverAngle: Float = 0f
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var playerFragment: PlayerFragment? = null
@@ -51,8 +58,7 @@ class MainActivity : AppCompatActivity() {
         btnMiniPlay = findViewById(R.id.btnMiniPlayPause)
         btnMiniPrev = findViewById(R.id.btnMiniPrev)
         btnMiniNext = findViewById(R.id.btnMiniNext)
-        btnMiniMode = findViewById(R.id.btnMiniMode)
-        btnMiniFavorite = findViewById(R.id.btnMiniFavorite)
+        miniProgressBar = findViewById(R.id.miniProgressBar)
 
         val adapter = MainPagerAdapter(supportFragmentManager, lifecycle)
         adapter.addFragment(HomeFragment(), "首页")
@@ -60,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         adapter.addFragment(FavoritesFragment(), "收藏")
         adapter.addFragment(SearchFragment(), "搜索")
         viewPager.adapter = adapter
+        viewPager.setPageTransformer(DepthPageTransformer())
         viewPager.isUserInputEnabled = false
 
         bottomNav.setOnItemSelectedListener { item ->
@@ -89,30 +96,70 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 从外部返回时重新抢占回调
         MusicPlayerService.onStateChange = { playing ->
-            runOnUiThread { btnMiniPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play) }
+            runOnUiThread {
+                if (playing) { btnMiniPlay.play(); startMiniCoverRotation() }
+                else { btnMiniPlay.pause(); pauseMiniCoverRotation() }
+            }
         }
         MusicPlayerService.onSongInfoChange = { name, artist, cover ->
             runOnUiThread {
                 tvMiniName.text = name
                 tvMiniArtist.text = artist
-                if (cover.isNotEmpty()) Glide.with(this@MainActivity).load(cover).placeholder(R.drawable.default_cover).into(ivMiniCover)
-                else ivMiniCover.setImageResource(R.drawable.default_cover)
+                if (cover.isNotEmpty()) {
+                    Glide.with(this@MainActivity).load(cover).placeholder(R.drawable.default_cover).into(ivMiniCover)
+                } else {
+                    ivMiniCover.setImageResource(R.drawable.default_cover)
+                }
             }
+        }
+        MusicPlayerService.onPositionChange = { pos ->
+            runOnUiThread { updateMiniProgress(pos) }
         }
         refreshMiniPlayer()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        miniCoverAnim?.cancel()
         scope.cancel()
+    }
+
+    // ====== 迷你封面旋转动画 ======
+
+    private fun startMiniCoverRotation() {
+        miniCoverAnim?.cancel()
+        miniCoverAnim = ObjectAnimator.ofFloat(ivMiniCover, "rotation", miniCoverAngle, miniCoverAngle + 360f).apply {
+            duration = 18000L
+            interpolator = android.view.animation.LinearInterpolator()
+            repeatCount = ObjectAnimator.INFINITE
+            addUpdateListener { miniCoverAngle = ivMiniCover.rotation }
+            start()
+        }
+    }
+
+    private fun pauseMiniCoverRotation() {
+        miniCoverAngle = ivMiniCover.rotation
+        miniCoverAnim?.pause()
+    }
+
+    // ====== 迷你进度线更新 ======
+
+    private fun updateMiniProgress(posMs: Int) {
+        val total = MusicPlayerService.durationMs
+        if (total <= 0) return
+        val ratio = posMs.toFloat() / total
+        miniProgressBar.post {
+            val parentWidth = (miniProgressBar.parent as? View)?.width ?: return@post
+            val params = miniProgressBar.layoutParams
+            params.width = (parentWidth * ratio).toInt()
+            miniProgressBar.layoutParams = params
+        }
     }
 
     // ====== 播放页 Fragment 管理 ======
 
     fun showPlayer(songId: String, songName: String, songArtist: String, songCover: String, songSource: String) {
-        // 先展示 mini player，确保 playerContainer 的空间计算正确（不会被后来出现的 mini player 挤矮）
         miniPlayer.visibility = View.VISIBLE
         val frag = PlayerFragment.newInstance(songId, songName, songArtist, songCover, songSource)
         playerFragment = frag
@@ -141,22 +188,17 @@ class MainActivity : AppCompatActivity() {
             miniPlayer.visibility = View.VISIBLE
             tvMiniName.text = MusicPlayerService.currentSongName.ifEmpty { "未在播放" }
             tvMiniArtist.text = MusicPlayerService.currentSongArtist
-            btnMiniPlay.setImageResource(
-                if (MusicPlayerService.playingState) R.drawable.ic_pause else R.drawable.ic_play
-            )
+            if (MusicPlayerService.playingState) {
+                btnMiniPlay.play()
+                startMiniCoverRotation()
+            } else {
+                btnMiniPlay.pause()
+                pauseMiniCoverRotation()
+            }
             if (MusicPlayerService.currentSongCover.isNotEmpty()) {
                 Glide.with(this).load(MusicPlayerService.currentSongCover)
                     .placeholder(R.drawable.default_cover).into(ivMiniCover)
             }
-            val song = PlayerFragment.playlist.getOrNull(PlayerFragment.currentPlayIndex)
-            if (song != null) {
-                val isFav = PlayerFragment.isFavorite(song.id, this)
-                btnMiniFavorite.setImageResource(if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline)
-                btnMiniFavorite.setColorFilter(if (isFav) 0xFF4DA8F0.toInt() else 0xFF8899BB.toInt())
-            }
-            val modeIcons = intArrayOf(R.drawable.ic_repeat, R.drawable.ic_repeat_one, R.drawable.ic_shuffle)
-            btnMiniMode.setImageResource(modeIcons[PlayerFragment.playMode])
-            btnMiniMode.setColorFilter(if (PlayerFragment.playMode > 0) 0xFF4DA8F0.toInt() else 0xFF8899BB.toInt())
         } else {
             miniPlayer.visibility = View.GONE
         }
@@ -166,47 +208,53 @@ class MainActivity : AppCompatActivity() {
         refreshMiniPlayer()
 
         MusicPlayerService.onStateChange = { playing ->
-            runOnUiThread { btnMiniPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play) }
+            runOnUiThread {
+                if (playing) { btnMiniPlay.play(); startMiniCoverRotation() }
+                else { btnMiniPlay.pause(); pauseMiniCoverRotation() }
+            }
         }
         MusicPlayerService.onSongInfoChange = { name, artist, cover ->
             runOnUiThread {
                 tvMiniName.text = name
                 tvMiniArtist.text = artist
-                if (cover.isNotEmpty()) Glide.with(this@MainActivity).load(cover).placeholder(R.drawable.default_cover).into(ivMiniCover)
-                else ivMiniCover.setImageResource(R.drawable.default_cover)
-            }
-        }
-
-        btnMiniPlay.setOnClickListener {
-            if (MusicPlayerService.playingState) {
-                MusicPlayerService.pause()
-            } else if (MusicPlayerService.currentSongId.isNotEmpty()) {
-                val song = PlayerFragment.playlist.getOrNull(PlayerFragment.currentPlayIndex) ?: return@setOnClickListener
-                scope.launch {
-                    val url = if (song.id.startsWith("/")) song.id
-                    else withContext(Dispatchers.IO) { DirectApiService.getSongUrl(song.id) }
-                    if (!url.isNullOrEmpty()) {
-                        MusicPlayerService.playUrl(url, song.name, song.artist, song.coverUrl, song.id)
-                    } else {
-                        Toast.makeText(this@MainActivity, "获取播放链接失败", Toast.LENGTH_SHORT).show()
-                    }
+                // 切歌时重置封面旋转
+                miniCoverAngle = 0f
+                ivMiniCover.rotation = 0f
+                if (cover.isNotEmpty()) {
+                    Glide.with(this@MainActivity).load(cover).placeholder(R.drawable.default_cover).into(ivMiniCover)
+                } else {
+                    ivMiniCover.setImageResource(R.drawable.default_cover)
                 }
             }
         }
-        btnMiniPrev.setOnClickListener { playerFragment?.playPrevNext(-1) ?: playPrevNext(-1) }
-        btnMiniNext.setOnClickListener { playerFragment?.playPrevNext(1) ?: playPrevNext(1) }
-
-        btnMiniMode.setOnClickListener {
-            PlayerFragment.playMode = (PlayerFragment.playMode + 1) % 3
-            val icons = intArrayOf(R.drawable.ic_repeat, R.drawable.ic_repeat_one, R.drawable.ic_shuffle)
-            val labels = arrayOf("顺序播放", "单曲循环", "随机播放")
-            btnMiniMode.setImageResource(icons[PlayerFragment.playMode])
-            btnMiniMode.setColorFilter(if (PlayerFragment.playMode > 0) 0xFF4DA8F0.toInt() else 0xFF8899BB.toInt())
-            Toast.makeText(this, labels[PlayerFragment.playMode], Toast.LENGTH_SHORT).show()
-            PlayerFragment.savePlayState(this)
+        MusicPlayerService.onPositionChange = { pos ->
+            runOnUiThread { updateMiniProgress(pos) }
         }
 
-        btnMiniFavorite.setOnClickListener { toggleFavorite() }
+        btnMiniPlay.setPlayPauseListener(object : PlayPauseView.PlayPauseListener {
+            override fun onPlay() {
+                if (MusicPlayerService.currentSongId.isNotEmpty()) {
+                    MusicPlayerService.resume()
+                } else {
+                    val song = PlayerFragment.playlist.getOrNull(PlayerFragment.currentPlayIndex) ?: return
+                    scope.launch {
+                        val url = if (song.id.startsWith("/")) song.id
+                        else withContext(Dispatchers.IO) { DirectApiService.getSongUrl(song.id) }
+                        if (!url.isNullOrEmpty()) {
+                            MusicPlayerService.playUrl(url, song.name, song.artist, song.coverUrl, song.id)
+                        } else {
+                            Toast.makeText(this@MainActivity, "获取播放链接失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            override fun onPause() {
+                MusicPlayerService.pause()
+            }
+        })
+
+        btnMiniPrev.setOnClickListener { playerFragment?.playPrevNext(-1) ?: playPrevNext(-1) }
+        btnMiniNext.setOnClickListener { playerFragment?.playPrevNext(1) ?: playPrevNext(1) }
 
         // 点击歌曲信息区域进入播放页
         findViewById<LinearLayout>(R.id.miniSongInfo).setOnClickListener {
@@ -235,14 +283,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         PlayerFragment.savePlayState(this)
-    }
-
-    private fun toggleFavorite() {
-        val song = PlayerFragment.playlist.getOrNull(PlayerFragment.currentPlayIndex) ?: return
-        val added = PlayerFragment.toggleFavorite(song, this)
-        btnMiniFavorite.setImageResource(if (added) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline)
-        btnMiniFavorite.setColorFilter(if (added) 0xFF4DA8F0.toInt() else 0xFF8899BB.toInt())
-        Toast.makeText(this, if (added) "已添加收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
     }
 
     private fun playStartupSound() {

@@ -113,19 +113,52 @@ class LibraryAdapter(
 
 private fun scanLocalMp3Files(): List<Song> {
     val songs = mutableListOf<Song>()
+    val retriever = android.media.MediaMetadataRetriever()
     try {
-        val musicDir = java.io.File("/storage/emulated/0/Music")
-        if (musicDir.exists() && musicDir.isDirectory) {
-            musicDir.listFiles()?.forEach { file ->
-                if (file.name.endsWith(".mp3", ignoreCase = true)) {
-                    val name = file.nameWithoutExtension
-                    val parts = name.split(" - ")
-                    val songName = if (parts.size >= 2) parts.drop(1).joinToString(" - ") else name
-                    val artist = if (parts.size >= 2) parts[0] else "未知"
-                    songs.add(Song(id = file.absolutePath, name = songName, artist = artist, source = "local"))
-                }
+        val root = java.io.File("/storage/emulated/0")
+        val skipDirs = setOf("Android", "data", "obb", "Pictures", "DCIM", "Movies", "Notifications", "Ringtones", "Alarms", "Podcasts")
+        root.walkTopDown()
+            .maxDepth(8)
+            .filter { it.isFile && it.extension.lowercase() == "mp3" && it.length() > 1024 * 100 }
+            .forEach { file ->
+                try {
+                    retriever.setDataSource(file.absolutePath)
+                    val durationStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    val duration = durationStr?.toLongOrNull() ?: 0L
+                    if (duration < 60000) return@forEach
+                    val (songName, artist) = parseLocalFileName(file.name)
+                    songs.add(Song(id = file.absolutePath, name = songName, artist = artist, source = "local", duration = (duration / 1000).toInt()))
+                } catch (_: Exception) {}
+            }
+    } catch (e: Exception) { e.printStackTrace() }
+    try { retriever.release() } catch (_: Exception) {}
+    return songs
+}
+
+// 智能解析本地文件名：支持 "歌手 - 歌曲名" / "歌曲名 - 歌手" / "歌手_歌曲名"
+private fun parseLocalFileName(fileName: String): Pair<String, String> {
+    val nameNoExt = fileName.substringBeforeLast(".")
+    val cleaned = nameNoExt
+        .replace(Regex("""\[.*?\]|\(.*?\)|（.*?）|\{.*?\}|【.*?】"""), " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+    // 尝试 "歌手 - 歌曲名"
+    if (cleaned.contains("-")) {
+        val parts = cleaned.split("-", limit = 2)
+        if (parts.size == 2) {
+            val a = parts[0].trim()
+            val b = parts[1].trim()
+            if (a.length in 1..20 && b.length in 1..50) {
+                return Pair(b, a) // 歌曲名，歌手
             }
         }
-    } catch (e: Exception) { e.printStackTrace() }
-    return songs
+    }
+    // 尝试 "歌手_歌曲名"
+    if (cleaned.contains("_")) {
+        val parts = cleaned.split("_", limit = 2)
+        if (parts.size == 2) {
+            return Pair(parts[1].trim(), parts[0].trim())
+        }
+    }
+    return Pair(cleaned, "")
 }

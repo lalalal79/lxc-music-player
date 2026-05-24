@@ -2,12 +2,23 @@
 <resources>
     <color name="white">#FFFFFF</color>
     <color name="black">#FF000000</color>
-    <color name="bg_deep">#0D1B2A</color>
-    <color name="bg_card">#162B40</color>
-    <color name="bg_surface">#1E3A54</color>
-    <color name="accent">#3D8ED9</color>
-    <color name="accent_light">#6DB3E8</color>
+
+    <!-- 深紫调主色系 -->
+    <color name="bg_deep">#0F0B1E</color>
+    <color name="bg_card">#1A1535</color>
+    <color name="bg_surface">#241E44</color>
+    <color name="accent">#7C5CBF</color>
+    <color name="accent_light">#B08CF0</color>
+    <color name="accent_dim">#534AB7</color>
+
+    <!-- 文字 -->
     <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#B0C8D8</color>
-    <color name="text_hint">#6699BB</color>
+    <color name="text_secondary">#D4C8F8</color>
+    <color name="text_hint">#8877CC</color>
+
+    <!-- 功能色 -->
+    <color name="progress_track">#1A1535</color>
+    <color name="progress_fill">#7C5CBF</color>
+    <color name="mini_progress_bg">#1A1535</color>
+    <color name="favorite_active">#FF6B9D</color>
 </resources>

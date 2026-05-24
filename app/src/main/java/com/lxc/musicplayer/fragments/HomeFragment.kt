@@ -14,8 +14,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.bumptech.glide.request.RequestOptions
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.lxc.musicplayer.PlayerFragment
 import com.lxc.musicplayer.R
 import com.lxc.musicplayer.models.Song
@@ -24,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 
 class HomeFragment : Fragment() {
 
@@ -69,6 +68,11 @@ class HomeFragment : Fragment() {
         view.findViewById<Button>(R.id.btnOnline).setOnClickListener { switchToTab(3) }
         view.findViewById<Button>(R.id.btnRandom).setOnClickListener { playRandomLocalSong() }
 
+        // 设置按钮
+        view.findViewById<android.widget.ImageButton>(R.id.btnSettings).setOnClickListener {
+            startActivity(android.content.Intent(requireContext(), com.lxc.musicplayer.SettingsActivity::class.java))
+        }
+
         return view
     }
 
@@ -80,20 +84,19 @@ class HomeFragment : Fragment() {
     private fun loadRecentSongs() {
         try {
             val prefs = requireContext().getSharedPreferences("lxc_music_recent", Context.MODE_PRIVATE)
-            val json = prefs.getString("recent_list", "[]") ?: "[]"
-            val gson = Gson()
-            val type = object : TypeToken<List<Map<String, Any?>>>() {}.type
-            val list: List<Map<String, Any?>> = gson.fromJson(json, type)
+            val raw = prefs.getString("recent_list", "[]") ?: "[]"
+            val arr = JSONArray(raw)
             recentSongs.clear()
-            list.take(15).forEach { map ->
+            for (i in 0 until minOf(arr.length(), 15)) {
+                val obj = arr.getJSONObject(i)
                 recentSongs.add(Song(
-                    id = map["id"]?.toString() ?: "",
-                    name = map["name"]?.toString() ?: "",
-                    artist = map["artist"]?.toString() ?: "",
-                    album = map["album"]?.toString() ?: "",
-                    coverUrl = map["coverUrl"]?.toString() ?: "",
-                    duration = (map["duration"] as? Number)?.toInt() ?: 0,
-                    source = map["source"]?.toString() ?: "netease"
+                    id = obj.optString("id", ""),
+                    name = obj.optString("name", ""),
+                    artist = obj.optString("artist", ""),
+                    album = obj.optString("album", ""),
+                    coverUrl = obj.optString("coverUrl", ""),
+                    duration = obj.optInt("duration", 0),
+                    source = obj.optString("source", "netease")
                 ))
             }
             recentAdapter.notifyDataSetChanged()
@@ -122,16 +125,29 @@ class HomeFragment : Fragment() {
     }
 
     private suspend fun scanLocalMp3Files(): List<Song> = withContext(Dispatchers.IO) {
-        val musicDir = java.io.File("/storage/emulated/0/Music")
-        if (!musicDir.exists() || !musicDir.isDirectory) return@withContext emptyList()
         val songs = mutableListOf<Song>()
-        musicDir.listFiles { f -> f.extension.lowercase() == "mp3" }?.forEach { file ->
-            val name = file.nameWithoutExtension
-            val parts = name.split(Regex("[\\s]*[-–—][\\s]*"))
-            val artist = if (parts.size >= 2) parts[0].trim() else "未知艺术家"
-            val title = if (parts.size >= 2) parts.drop(1).joinToString(" - ").trim() else name.trim()
-            songs.add(Song(id = file.absolutePath, name = title, artist = artist, source = "local"))
-        }
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            val root = java.io.File("/storage/emulated/0")
+            val skipDirs = setOf("Android", "data", "obb", "Pictures", "DCIM", "Movies", "Notifications", "Ringtones", "Alarms", "Podcasts")
+            root.walkTopDown()
+                .maxDepth(8)
+                .filter { it.isFile && it.extension.lowercase() == "mp3" && it.length() > 1024 * 100 }
+                .forEach { file ->
+                    try {
+                        retriever.setDataSource(file.absolutePath)
+                        val durationStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        val duration = durationStr?.toLongOrNull() ?: 0L
+                        if (duration < 60000) return@forEach
+                        val name = file.nameWithoutExtension
+                        val parts = name.split(Regex("[\\s]*[-–—][\\s]*"))
+                        val artist = if (parts.size >= 2) parts[0].trim() else "未知艺术家"
+                        val title = if (parts.size >= 2) parts.drop(1).joinToString(" - ").trim() else name.trim()
+                        songs.add(Song(id = file.absolutePath, name = title, artist = artist, source = "local", duration = (duration / 1000).toInt()))
+                    } catch (_: Exception) {}
+                }
+        } catch (e: Exception) { e.printStackTrace() }
+        try { retriever.release() } catch (_: Exception) {}
         songs
     }
 

@@ -1,6 +1,7 @@
 package com.lxc.musicplayer.fragments
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -19,8 +20,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.bumptech.glide.request.RequestOptions
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.lxc.musicplayer.PlayerFragment
 import com.lxc.musicplayer.R
 import com.lxc.musicplayer.models.Song
@@ -29,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 
 class SearchFragment : Fragment() {
 
@@ -109,19 +109,22 @@ class SearchFragment : Fragment() {
 
     private fun loadHistory() {
         val prefs = requireContext().getSharedPreferences("lxc_search_history", Context.MODE_PRIVATE)
-        val json = prefs.getString("history", "[]") ?: "[]"
+        val raw = prefs.getString("history", "[]") ?: "[]"
         try {
-            val type = object : TypeToken<List<String>>() {}.type
-            val list: List<String> = Gson().fromJson(json, type)
             searchHistory.clear()
-            searchHistory.addAll(list)
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until minOf(arr.length(), 15)) {
+                searchHistory.add(arr.getString(i))
+            }
             historyAdapter.notifyDataSetChanged()
         } catch (_: Exception) {}
     }
 
     private fun saveHistory() {
         val prefs = requireContext().getSharedPreferences("lxc_search_history", Context.MODE_PRIVATE)
-        prefs.edit().putString("history", Gson().toJson(searchHistory)).apply()
+        val arr = org.json.JSONArray()
+        for (s in searchHistory) arr.put(s)
+        prefs.edit().putString("history", arr.toString()).apply()
         historyAdapter.notifyDataSetChanged()
     }
 
@@ -176,7 +179,7 @@ class SearchFragment : Fragment() {
                     return@launch
                 }
                 withContext(Dispatchers.Main) { Toast.makeText(requireContext(), "正在下载 ${song.name}...", Toast.LENGTH_SHORT).show() }
-                val fileName = "${song.name} - ${song.artist}.mp3"
+                val fileName = "${song.artist} - ${song.name}.mp3"
                     .replace(Regex("""[\\/:*?"<>|]"""), "_")
                 val dir = java.io.File("/storage/emulated/0/Music")
                 val file = java.io.File(dir, fileName)
@@ -193,7 +196,7 @@ class SearchFragment : Fragment() {
     }
 
     private fun isSongDownloaded(song: Song): Boolean {
-        val fileName = "${song.name} - ${song.artist}.mp3"
+        val fileName = "${song.artist} - ${song.name}.mp3"
             .replace(Regex("""[\\/:*?"<>|]"""), "_")
         return java.io.File("/storage/emulated/0/Music", fileName).exists()
     }
@@ -241,7 +244,7 @@ class SearchResultAdapter(
         holder.itemView.setOnClickListener { onItemClick(song) }
 
         // 检查是否已下载，已下载则隐藏下载按钮
-        val fileName = "${song.name} - ${song.artist}.mp3"
+        val fileName = "${song.artist} - ${song.name}.mp3"
             .replace(Regex("""[\\/:*?"<>|]"""), "_")
         val downloaded = java.io.File("/storage/emulated/0/Music", fileName).exists()
         holder.btnDownload.visibility = if (downloaded) View.GONE else View.VISIBLE

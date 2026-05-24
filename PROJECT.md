@@ -6,232 +6,226 @@
 |------|------|
 | 项目名 | X播放器 |
 | 包名 | com.lxc.musicplayer |
-| 版本 | 1.0 (versionCode=1, versionName="1.0") |
+| 路径 | I:/LxcMusicPlayer |
+| 版本 | v3 美化版 |
 | 技术栈 | Kotlin + XML 布局 + Gradle (Kotlin DSL) |
 | 最低SDK | 24 (Android 7.0) |
 | 目标SDK | 34 (Android 14) |
 | 编译SDK | 34 |
-| 主题 | Material3 Dark NoActionBar |
-| 签名密钥 | lxc-music-player.jks (项目根目录) |
-| 签名别名 | lxc-music |
-| 密钥密码 | android123 |
+| 主题 | Material3 Dark NoActionBar（深紫调 #0F0B1E） |
+| 签名密钥 | lxc-music-player.jks（别名 lxc-music，密码 android123） |
+| 编译命令 | `./gradlew assembleRelease`（已配置自动签名，输出 app-release.apk） |
+| 本机 JDK | `D:/Program Files/Eclipse Adoptium/jdk-21.0.11.10-hotspot` |
+| 本机 SDK | `C:/Android` (build-tools 34.0.0, platforms android-34) |
 
 ---
 
 ## 项目结构
 
 ```
-android/
-├── build.gradle.kts              # 根构建配置
-├── settings.gradle.kts           # 项目设置
-├── gradle.properties             # Gradle属性
-├── local.properties              # SDK路径 (自动生成)
-├── lxc-music-player.jks          # 签名密钥库
-├── PROJECT.md                    # 本说明文件
-└── app/
-    ├── build.gradle.kts          # 模块构建 + 依赖 + 签名配置
-    ├── proguard-rules.pro        # 混淆规则
-    └── src/main/
-        ├── AndroidManifest.xml
-        ├── res/
-        │   ├── layout/           # 布局文件
-        │   ├── drawable/         # 图标/背景/形状
-        │   ├── menu/             # 菜单 (底部导航)
-        │   ├── values/           # 字符串/颜色/主题
-        │   ├── mipmap/           # 启动图标
-        │   ├── raw/              # 启动音效
-        │   └── xml/              # 网络安全配置
-        └── java/com/lxc/musicplayer/
-            ├── MainActivity.kt           # 主Activity (底部导航 + mini播放栏 + Fragment管理)
-            ├── PlayerFragment.kt         # 播放页Fragment (封面/歌词/进度条/查歌词)
-            ├── adapters/
-            │   └── MainPagerAdapter.kt   # ViewPager2适配器
-            ├── fragments/
-            │   ├── HomeFragment.kt       # 首页 (热歌榜 + 最近播放)
-            │   ├── LibraryFragment.kt    # 音乐库 (本地MP3扫描)
-            │   ├── FavoritesFragment.kt  # 收藏 (SharedPreferences持久化)
-            │   └── SearchFragment.kt     # 搜索 (在线搜索 + 下载 + 历史)
-            ├── models/
-            │   ├── Song.kt              # 歌曲数据类
-            │   ├── LyricLine.kt         # 歌词行数据类
-            │   └── LyricParser.kt       # LRC歌词解析器
-            └── services/
-                ├── MusicPlayerService.kt  # 音频播放 (MediaPlayer单例)
-                └── DirectApiService.kt    # 网络API (OkHttp)
+I:/LxcMusicPlayer/
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradle.properties
+├── local.properties          # sdk.dir=C:/Android
+├── lxc-music-player.jks      # 签名密钥
+├── app/
+│   ├── build.gradle.kts      # 依赖 + 签名配置
+│   ├── proguard-rules.pro    # -keep class com.lxc.musicplayer.** { *; }
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── res/
+│       │   ├── layout/        # 布局文件
+│       │   ├── drawable/      # 图标/背景/形状（紫色调）
+│       │   ├── menu/          # bottom_nav_menu.xml
+│       │   ├── values/        # colors / strings / themes
+│       │   ├── raw/           # startup_sound（启动音效）
+│       │   └── xml/           # network_security_config.xml
+│       └── java/com/lxc/musicplayer/
+│           ├── MainActivity.kt            # 唯一Activity
+│           ├── PlayerFragment.kt          # 播放页Fragment
+│           ├── SettingsActivity.kt        # 设置页Activity
+│           ├── adapters/
+│           │   └── MainPagerAdapter.kt    # ViewPager2适配器
+│           ├── fragments/
+│           │   ├── HomeFragment.kt        # 首页
+│           │   ├── LibraryFragment.kt     # 音乐库
+│           │   ├── FavoritesFragment.kt   # 收藏
+│           │   └── SearchFragment.kt      # 搜索
+│           ├── models/
+│           │   ├── Song.kt               # 歌曲数据类
+│           │   ├── LocalScanner.kt       # 本地文件扫描器
+│           │   ├── LyricLine.kt          # 歌词行
+│           │   └── LyricParser.kt        # LRC解析器
+│           ├── services/
+│           │   ├── MusicPlayerService.kt  # 音频播放
+│           │   └── DirectApiService.kt    # 网络API
+│           └── widgets/
+│               ├── LyricView.kt          # 歌词自定义View
+│               ├── PlayPauseView.kt      # 播放/暂停动画按钮
+│               ├── DepthPageTransformer.kt # ViewPager切换动画
+│               ├── LyricInfo.kt          # 歌词数据
+│               └── LyricParseUtils.kt    # 歌词解析工具
 ```
 
 ---
 
 ## 架构设计
 
-### Activity/Fragment 关系
+### 单 Activity 多 Fragment
 
 ```
-MainActivity (始终运行)
-├── BottomNavigationView         ← 统一底部导航 (首页/音乐库/收藏/搜索)
-├── Mini Player Bar              ← 迷你播放控制栏 (Play/Prev/Next/Mode/Fav)
+MainActivity (唯一Activity，始终运行)
+├── BottomNavigationView     ← 首页 / 音乐库 / 收藏 / 搜索
+├── Mini Player Bar          ← 迷你播放栏（进度条+封面+上/下/播放暂停）
 ├── ViewPager2
-│   ├── HomeFragment             ← 首页
-│   ├── LibraryFragment          ← 音乐库
-│   ├── FavoritesFragment        ← 收藏
-│   └── SearchFragment           ← 搜索
-└── playerContainer (覆盖ViewPager2)
-    └── PlayerFragment           ← 播放页 (点击歌曲后显示)
+│   ├── [0] HomeFragment     ← 热歌榜 + 最近播放 + 扫描/随机/在线按钮
+│   ├── [1] LibraryFragment  ← 本地音乐列表
+│   ├── [2] FavoritesFragment ← 收藏列表
+│   └── [3] SearchFragment   ← 在线搜索 + 下载 + 搜索历史
+└── playerContainer（覆盖ViewPager2）
+    └── PlayerFragment       ← 播放页（点击歌曲后显示）
 ```
 
-- **只有一个 MainActivity**，播放页是 Fragment 而非独立 Activity
-- **底部导航**和**mini播放栏**只在 MainActivity 中存在一份，所有页面共享
-- PlayerFragment 通过 `MainActivity.showPlayer()` / `hidePlayer()` 管理显示/隐藏
+- 播放页是 Fragment 而非独立 Activity
+- 底部导航和 mini 播放栏所有页面共享
+- PlayerFragment 通过 `MainActivity.showPlayer()` / `hidePlayer()` 切换
 
 ### 数据流
 
 1. 各 Fragment 调用 `PlayerFragment.setPlaylist()` 设置播放列表
 2. 调用 `MainActivity.showPlayer()` 打开播放页
-3. PlayerFragment 通过 `DirectApiService` 获取播放URL、歌词、封面
-4. `MusicPlayerService` (单例) 管理 MediaPlayer 播放
-5. 回调 (`onStateChange`, `onSongInfoChange` 等) 被前台 Activity 注册/注销
-
-### 回调机制
-
-- `MusicPlayerService` 使用**单一回调变量**（不是列表），防止回调累积
-- MainActivity 在 `onCreate` 和 `onResume` 中注册回调
-- PlayerFragment 在 `observePlayerState()` 中注册回调
-- PlayerFragment 在 `onDestroyView()` 中清空回调
-- MainActivity 在 `onResume()` 中重新注册回调
+3. PlayerFragment 通过 `DirectApiService` 获取 URL/歌词/封面
+4. `MusicPlayerService`（单例）管理 MediaPlayer 播放
+5. 回调（单一 var，非列表）防止累积
 
 ---
 
-## 布局文件对应关系
+## 布局对应关系
 
-| 布局文件 | 对应组件 | 说明 |
-|----------|----------|------|
-| activity_main.xml | MainActivity | LinearLayout > FrameLayout(内容区) + mini_player + BottomNav |
-| activity_player.xml | PlayerFragment | FrameLayout(封面+歌词) + SeekBar + 时间标签 + 查歌词按钮 |
-| layout_mini_player.xml | MainActivity | 迷你播放控制栏 (被include) |
-| fragment_home.xml | HomeFragment | ScrollView > 热歌榜RecyclerView + 最近播放RecyclerView |
-| fragment_library.xml | LibraryFragment | RecyclerView (本地音乐列表) |
-| fragment_search.xml | SearchFragment | EditText + 搜索历史RecyclerView + 搜索结果RecyclerView |
-| fragment_favorites.xml | FavoritesFragment | RecyclerView (收藏列表) |
-| item_hot_song.xml | HotSongAdapter | CardView (封面110dp, 歌名16sp, 歌手10sp) |
-| item_search_result.xml | SearchResultAdapter | 封面56dp + 歌名16sp + 歌手10sp + 下载按钮 |
-| item_library_song.xml | LibraryAdapter | 同item_search_result + 播放图标 |
-| item_favorite.xml | FavoritesAdapter | 同 + 取消收藏按钮 |
-| item_recent_song.xml | RecentAdapter | 小封面32dp + 歌名16sp + 歌手10sp |
+| 布局文件 | 组件 | 说明 |
+|----------|------|------|
+| activity_main.xml | MainActivity | FrameLayout + mini_player + BottomNav |
+| activity_player.xml | PlayerFragment | 模糊背景 + 圆形旋转封面 + LyricView + 进度条 + 控制按钮 |
+| activity_settings.xml | SettingsActivity | 音源/歌词来源 RadioGroup + API地址配置 + 目录配置 |
+| layout_mini_player.xml | MainActivity | 迷你播放栏（include） |
+| fragment_home.xml | HomeFragment | 顶部背景 + 设置按钮(右上) + 热歌榜 + 最近播放 |
+| fragment_library.xml | LibraryFragment | RecyclerView 本地音乐列表 |
+| fragment_search.xml | SearchFragment | 搜索框 + 历史 + 结果列表 |
+| fragment_favorites.xml | FavoritesFragment | 收藏列表 |
+| item_hot_song.xml | 热歌榜 | 封面110dp |
+| item_search_result.xml | 搜索结果 | 封面56dp + 下载按钮 |
+| item_library_song.xml | 音乐库 | 封面56dp + 播放按钮 |
+| item_favorite.xml | 收藏 | 封面56dp + 取消收藏 |
+| item_recent_song.xml | 最近播放 | 小封面32dp |
 
 ---
 
-## API 接口
+## 播放页布局（activity_player.xml）
 
-### DirectApiService (OkHttp + Gson)
+### 顶部栏
+`[返回]` — `歌名 / 歌手 / 来源标签` — `[音符图标]` `[时钟图标]` `[放大镜图标]`
 
-| 方法 | URL | 说明 |
+| 按钮 | id | 功能 |
 |------|-----|------|
-| `searchNetease(keyword, page)` | music.163.com/api/cloudsearch/pc | 网易云搜索，返回 `List<Song>` |
-| `getSongUrl(songId)` | music.3e0.cn (type=url) | 获取播放链接 |
-| `getLyrics(songId)` | music.3e0.cn (type=lrc) | 获取歌词 (自动解析JSON提取lrc字段) |
-| `getCover(songId)` | music.3e0.cn (type=song) | 获取封面URL |
-| `loadHotSongs()` | 聚合搜索 | 搜索"热歌榜/新歌榜/抖音热歌/流行歌曲"合并前20首 |
-| `downloadSong(url, filePath)` | 直接下载 | 下载MP3到本地，返回Boolean |
+| 返回 | btnBack | 关闭播放页回到列表 |
+| 音符 | btnLyric | 切换全屏歌词（封面隐藏 + 歌词居中） |
+| 时钟 | btnTimer | 定时关闭：15/30/60分钟 / 播完当前 |
+| 放大镜 | btnSearchLyric | 搜索歌词弹窗，匹配下载到当前歌曲 |
 
-### 歌词解析 (LyricParser)
+### 中部区域
+- 圆形旋转封面（240dp，播放时旋转 18s/圈，暂停缓停）
+- 模糊背景层（alpha 0.18）
+- LyricView：自定义歌词滚动视图（当前行高亮红色 #E94560，fadeInFadeOut）
 
-- 支持 `[mm:ss.xx]` 和 `[mm:ss.xxx]` 格式
-- `getLyrics()` 先尝试解析JSON提取 `lrc` 字段（API返回JSON格式），失败时回退尝试纯LRC文本
+### 控制栏
+`[循环模式]` — `[上一首]` — `[播放暂停]` — `[下一首]` — `[收藏]`
+
+### 底部
+`[下载]` — 在线歌曲下载为"歌手 - 歌名.mp3"到 /Music 目录
 
 ---
 
 ## 功能清单
 
-### 已实现
+### 在线功能
+- [x] 网易云搜索 + 播放 + 歌词同步
+- [x] 封面显示（Glide 加载）
+- [x] 3 种播放模式（顺序/单曲循环/随机）
+- [x] 热歌榜推荐（周杰伦/林俊杰/陈奕迅/热门聚合）
+- [x] 下载歌曲到本地（mp3 + lrc 歌词同目录）
+- [x] 手动搜歌词（播放页放大镜按钮弹窗搜索替换）
 
-- [x] 在线搜索歌曲 (网易云API)
-- [x] 在线播放 + 歌词同步滚动
-- [x] 封面显示 (Glide加载)
-- [x] 3种播放模式 (顺序/单曲循环/随机)
-- [x] 本地MP3扫描 (/storage/emulated/0/Music/)
-- [x] 收藏歌曲 (SharedPreferences JSON持久化)
-- [x] 最近播放记录
-- [x] 下载歌曲到本地
-- [x] 热歌榜推荐
-- [x] 搜索历史 (最近15条)
-- [x] 手动查歌词 (播放页右下角)
-- [x] 统一底部导航 (所有页面共享)
-- [x] APK签名
+### 本地功能
+- [x] 全局递归扫描（/storage/emulated/0，4 层深度，跳过系统/隐藏目录）
+- [x] 智能文件名解析（"歌手 - 歌名" / "歌名 - 歌手" / "歌手_歌名"）
+- [x] 自动下载匹配歌词和封面到 mp3 同目录
+- [x] 本地歌曲直接用文件路径播放
+
+### 通用功能
+- [x] 收藏（SharedPreferences JSON 持久化）
+- [x] 最近播放（最多 20 条）
+- [x] 搜索历史（最多 15 条，支持点击复用和清除）
+- [x] 设置页面（首页右上角齿轮图标）
+- [x] 迷你播放栏（进度细线 + 圆形封面 + 上下/播放）
 - [x] 启动音效
+- [x] 定时关闭
+- [x] 全屏歌词切换
+- [x] 本地歌曲无封面/歌词时自动在线搜索匹配
+- [x] 播放状态持久化（重启恢复播放进度）
 
 ---
 
-## 编译方法
+## API 接口（DirectApiService）
 
-### 环境要求
+| 方法 | 接口 | 说明 |
+|------|------|------|
+| searchNetease(keyword, page) | music.163.com/api/cloudsearch/pc | 网易云搜索 |
+| getSongUrl(songId) | music.3e0.cn (type=url) | 播放链接 |
+| getLyrics(songId) | music.3e0.cn (type=lrc) | 歌词（JSON提取lrc字段） |
+| getCover(songId) | music.3e0.cn (type=song) | 封面URL |
+| loadHotSongs() | 聚合搜索 | 多关键词合并去重取前20 |
+| downloadSong(url, path) | 直链下载 | 下载MP3到本地 |
 
-- JDK 21
-- Android SDK (compileSdk 34)
-- Gradle 8.7
+---
 
-### 编译命令
+## 持久化存储
+
+| SharedPreferences | Key | 内容 |
+|-------------------|-----|------|
+| lxc_play_state | playlist_json, play_index, play_mode | 播放列表/索引/模式 |
+| lxc_music_favorites | favorites_list | 收藏（JSON数组） |
+| lxc_music_recent | recent_list | 最近播放（20条） |
+| lxc_search_history | history | 搜索历史（15条） |
+| lxc_lyric_cache | <songId> | 歌词缓存 |
+| lxc_music_settings | audio_source, lyric_source, api_url... | 设置配置 |
+
+---
+
+## LocalScanner 扫描器
+
+**文件：** `models/LocalScanner.kt`
+
+- 递归扫描 `/storage/emulated/0`（最大 4 层，5000 文件上限）
+- 跳过目录：Android, data, obb, Pictures, DCIM, Movies, Notifications, Ringtones, Alarms, Podcasts, cache, .开头
+- 文件名智能解析：支持 "歌手 - 歌名" / "歌名 - 歌手" / "歌手_歌名"，自动去括号信息
+- 下载文件命名格式："歌手 - 歌名.mp3"
+
+---
+
+## 编译命令
 
 ```bash
-# 设置环境变量
-export JAVA_HOME=/path/to/jdk21
-export ANDROID_HOME=/path/to/android-sdk
+# 本机完整编译命令
+cd "I:/LxcMusicPlayer"
+export ANDROID_HOME="C:/Android"
+export JAVA_HOME="D:/Program Files/Eclipse Adoptium/jdk-21.0.11.10-hotspot"
+./gradlew assembleRelease
 
-# Debug APK (已签名)
-gradle assembleDebug
-# 输出: app/build/outputs/apk/debug/app-debug.apk
-
-# Release APK (已签名 + 混淆 + 压缩)
-gradle assembleRelease
-# 输出: app/build/outputs/apk/release/app-release.apk
+# 输出：app/build/outputs/apk/release/app-release.apk（自动jks签名）
 ```
 
-### 签名配置
-
-签名配置在 `app/build.gradle.kts` 中：
-```kotlin
-signingConfigs {
-    create("release") {
-        storeFile = rootProject.file("lxc-music-player.jks")
-        storePassword = "android123"
-        keyAlias = "lxc-music"
-        keyPassword = "android123"
-    }
-}
+**注意：代码改动前必须先备份**
+```bash
+cp -r I:/LxcMusicPlayer I:/LxcMusicPlayer_backup_YYYYMMDD_HHMM
 ```
-
----
-
-## 持久化存储 (SharedPreferences)
-
-| 存储名 | Key | 内容 |
-|--------|-----|------|
-| lxc_play_state | playlist_json, play_index, play_mode | 播放列表/当前索引/播放模式 |
-| lxc_music_favorites | favorites_list | 收藏列表 (JSON数组) |
-| lxc_music_recent | recent_list | 最近播放 (最多20条) |
-| lxc_search_history | history | 搜索历史 (最多15条) |
-
----
-
-## 修复记录
-
-### 2026-05-22
-
-1. **歌词不显示** — `getLyrics()` 直接返回API原始响应，但 music.3e0.cn 返回JSON格式 `{"lrc":"..."}`。修复：先解析JSON提取lrc字段，失败时回退尝试纯LRC文本。
-
-2. **PlayerActivity → PlayerFragment** — 原播放页是独立Activity，导致底部导航和mini播放栏需要重复维护，出现"挤压"问题。改为Fragment共用MainActivity的底部导航。
-
-3. **底部导航被挤压** — 曾添加 `setDecorFitsSystemWindows(false)` 导致内容突破状态栏边界，后移除恢复原始 `wrap_content` 高度。
-
-4. **歌词Alpha渐变闪烁** — 回收的View残留旧alpha值导致闪白。修复：`onBindViewHolder` 中重置alpha；数据更新后用 `OnGlobalLayoutListener` 确保布局完成后计算渐变；滚动后用 `post` 延迟更新。
-
-5. **回调累积** — 使用 `MutableList` 多监听器导致每次打开播放页累积回调。回退为单一 `var` 回调变量，Activity/Fragment 各自在 onResume/onDestroy 中注册/注销。
-
-6. **搜索结果下载按钮不显示** — `ImageButton` 的 `android:tint` 对矢量图兼容性差，改为 `ImageView` 并添加已下载判断隐藏。
-
-7. **搜索历史** — 新增搜索历史功能，SharedPreferences 存储最近15条，支持点击复用和清除。
-
-8. **字体统一** — 全部列表项统一为歌名16sp bold、歌手10sp。
-
-9. **APK签名** — 生成 `lxc-music-player.jks`，有效期36500天，Debug和Release均自动签名。
-
-10. **手动查歌词** — 播放页右下角添加搜索按钮，弹窗可搜索并替换当前歌词。
